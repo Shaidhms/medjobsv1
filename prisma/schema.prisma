@@ -1,0 +1,433 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==================== ENUMS ====================
+
+enum Role {
+  JOB_SEEKER
+  EMPLOYER
+  ADMIN
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum Category {
+  DOCTOR
+  NURSE
+  PARAMEDIC
+  SUPPORT
+  ADMIN
+  OTHER
+}
+
+enum Qualification {
+  MBBS
+  MD
+  MS
+  DNB
+  DM
+  MCH
+  BDS
+  MDS
+  BAMS
+  BHMS
+  BPT
+  MPT
+  BSC_NURSING
+  MSC_NURSING
+  GNM
+  ANM
+  BPHARM
+  MPHARM
+  DMLT
+  BMLT
+  OTHER
+}
+
+enum EmployerCategory {
+  HOSPITAL
+  CLINIC
+  PHARMA
+  DIAGNOSTIC_LAB
+  HOME_CARE
+  RECRUITER_AGENCY
+  HEALTHTECH
+}
+
+enum VerificationStatus {
+  PENDING
+  SUBMITTED
+  UNDER_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum InstitutionType {
+  PRIMARY_CARE
+  SECONDARY_CARE
+  TERTIARY_CARE
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  LOCUM
+}
+
+enum JobStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+  FILLED
+}
+
+enum ApplicationStatus {
+  PENDING
+  SHORTLISTED
+  SELECTED_FOR_INTERVIEW
+  OFFERED
+  REJECTED
+  POSITION_FILLED
+  WITHDRAWN
+}
+
+// ==================== MODELS ====================
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String
+  role          Role
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // OTP for email verification
+  otpCode       String?
+  otpExpiresAt  DateTime?
+
+  // Password reset
+  resetToken    String?
+  resetTokenExp DateTime?
+
+  // Relations
+  jobSeekerProfile JobSeekerProfile?
+  employerProfile  EmployerProfile?
+  communityPosts   CommunityPost[]
+  postLikes        PostLike[]
+  postComments     PostComment[]
+
+  @@index([email])
+}
+
+model JobSeekerProfile {
+  id                 String         @id @default(uuid())
+  userId             String         @unique
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Personal Details
+  fullName           String
+  gender             Gender?
+  age                Int?
+  phone              String
+  photoUrl           String?
+  
+  // Location
+  state              String
+  district           String
+  residenceAddress   String?
+  preferredDistricts String[]
+  currentLocation    String
+  
+  // Professional Details
+  category           Category
+  qualification      String
+  licenseNumber      String?
+  yearsExperience    Int            @default(0)
+  skills             String[]
+  languagesKnown     String[]
+  
+  // Education
+  degree             String?
+  collegeName        String?
+  yearOfPassing      Int?
+  
+  // Work History (JSON array of past work)
+  pastWorkDetails    Json?          // [{organization, period, role}]
+  
+  // Resume
+  resumeUrls         String[]
+  
+  // Social
+  linkedinUrl        String?
+  
+  // Preferences
+  openToFreelance    Boolean        @default(false)
+  openToWork         Boolean        @default(true)
+  jobAlertEnabled    Boolean        @default(true)
+  
+  // Bio
+  bio                String?        @db.Text
+  availableFrom      DateTime?
+
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  // Relations
+  applications       Application[]
+  savedJobs          SavedJob[]
+  jobAlerts          JobAlert[]
+
+  @@index([category])
+  @@index([qualification])
+  @@index([district])
+  @@index([state])
+}
+
+model EmployerProfile {
+  id                  String           @id @default(uuid())
+  userId              String           @unique
+  user                User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Organization Details
+  organizationName    String
+  logoUrl             String?
+  registrationNumber  String?          @unique
+  
+  // Category
+  category            EmployerCategory
+  institutionType     InstitutionType? // Only for Hospital/Clinic
+  numberOfBeds        Int?             // Only for Hospital/Clinic
+  
+  // Location
+  address             String
+  district            String
+  state               String
+  mapLocationLink     String?
+  
+  // Additional Locations (JSON array)
+  additionalLocations Json?            // [{address, district, state, mapLink}]
+  
+  // Contact
+  contactPerson       String
+  contactPhone        String
+  contactEmail        String?
+  website             String?
+  
+  // About
+  aboutInstitution    String?          @db.Text
+  servicesProvided    String[]
+  departments         String[]
+  
+  // Verification
+  verified            Boolean          @default(false)
+  verificationStatus  VerificationStatus @default(PENDING)
+  mcaCertificateUrl   String?
+  utilityBillUrl      String?
+  ceaCertificateUrl   String?
+
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  // Relations
+  jobs                Job[]
+
+  @@index([district, state])
+  @@index([category])
+}
+
+model Job {
+  id                String          @id @default(uuid())
+  employerId        String
+  employer          EmployerProfile @relation(fields: [employerId], references: [id], onDelete: Cascade)
+
+  // Basic Info
+  title             String
+  category          Category
+  qualification     String
+  description       String          @db.Text
+  requirements      String?         @db.Text
+  
+  // Location
+  location          String
+  district          String
+  state             String
+  mapLocationLink   String?
+  
+  // Job Details
+  employmentType    EmploymentType
+  isLocum           Boolean         @default(false)
+  numberOfVacancies Int             @default(1)
+  
+  // Experience
+  minExperience     Int             @default(0)
+  maxExperience     Int?
+  
+  // Salary
+  salaryMin         Decimal?        @db.Decimal(10, 2)
+  salaryMax         Decimal?        @db.Decimal(10, 2)
+  salaryNegotiable  Boolean         @default(false)
+  
+  // Timing
+  inTime            String?         // e.g., "09:00"
+  outTime           String?         // e.g., "18:00"
+  
+  // Amenities
+  foodProvided      Boolean         @default(false)
+  accommodationProvided Boolean     @default(false)
+  transportProvided Boolean         @default(false)
+  otherBenefits     String[]
+  
+  // Status
+  status            JobStatus       @default(DRAFT)
+  expiresAt         DateTime?
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  // Relations
+  applications      Application[]
+  savedBy           SavedJob[]
+
+  @@index([status, category])
+  @@index([district, state])
+  @@index([qualification])
+  @@index([employerId])
+  @@index([createdAt])
+  @@index([isLocum])
+}
+
+model Application {
+  id          String            @id @default(uuid())
+  jobId       String
+  job         Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  jobSeekerId String
+  jobSeeker   JobSeekerProfile  @relation(fields: [jobSeekerId], references: [id], onDelete: Cascade)
+
+  status      ApplicationStatus @default(PENDING)
+  coverLetter String?           @db.Text
+
+  appliedAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([jobId, jobSeekerId])
+  @@index([jobId, status])
+  @@index([jobSeekerId])
+}
+
+model SavedJob {
+  id          String           @id @default(uuid())
+  jobId       String
+  job         Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  jobSeekerId String
+  jobSeeker   JobSeekerProfile @relation(fields: [jobSeekerId], references: [id], onDelete: Cascade)
+
+  savedAt     DateTime         @default(now())
+
+  @@unique([jobId, jobSeekerId])
+}
+
+model JobAlert {
+  id          String           @id @default(uuid())
+  jobSeekerId String
+  jobSeeker   JobSeekerProfile @relation(fields: [jobSeekerId], references: [id], onDelete: Cascade)
+  
+  // Alert preferences
+  categories  Category[]
+  qualifications String[]
+  districts   String[]
+  
+  // Notification
+  isRead      Boolean          @default(false)
+  message     String?
+  jobId       String?          // Reference to job if applicable
+  
+  createdAt   DateTime         @default(now())
+
+  @@index([jobSeekerId, isRead])
+}
+
+// ==================== COMMUNITY MODELS ====================
+
+model CommunityPost {
+  id          String    @id @default(uuid())
+  authorId    String
+  author      User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  content     String    @db.Text
+  imageUrls   String[]
+  category    Category
+
+  likesCount  Int       @default(0)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  likes       PostLike[]
+  comments    PostComment[]
+
+  @@index([authorId])
+  @@index([category])
+  @@index([createdAt])
+}
+
+model PostLike {
+  id      String        @id @default(uuid())
+  postId  String
+  post    CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId])
+  @@index([postId])
+  @@index([userId])
+}
+
+model PostComment {
+  id      String        @id @default(uuid())
+  postId  String
+  post    CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  content String @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([postId])
+  @@index([userId])
+}
+
+// ==================== STATIC DATA ====================
+
+model State {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  code      String     @unique
+  districts District[]
+}
+
+model District {
+  id      String @id @default(uuid())
+  name    String
+  stateId String
+  state   State  @relation(fields: [stateId], references: [id])
+
+  @@unique([name, stateId])
+  @@index([stateId])
+}
